@@ -10,8 +10,8 @@ from secreview.results import SEVERITIES, load_result
 from secreview.session import SessionOutcome
 
 FIXTURES = Path(__file__).parent / "fixtures"
-BASE = "9d0a39c7fdd236828d8665db53871e1320ec2078"
-HEAD = "5e7968194c8335266a337125c41c40bbc6a925c4"
+BASE = "1111111111111111111111111111111111111111"
+HEAD = "2222222222222222222222222222222222222222"
 COMPLETED = SessionOutcome("sess_1", "completed", "")
 
 

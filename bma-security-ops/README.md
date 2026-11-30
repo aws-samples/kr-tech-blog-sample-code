@@ -17,7 +17,7 @@ AWS 기술 블로그 글의 샘플 코드입니다. Pull Request(PR)를 열면 C
 
 ## 사전 준비
 
-- BMA 프리뷰 리전(`us-east-1`, `us-east-2`, `us-west-2`)의 AWS 계정. 이 문서는 `us-east-1` 기준입니다.
+- BMA 프리뷰 리전(`us-east-1`, `us-east-2`, `us-west-2`)의 AWS 계정
 - Amazon Bedrock의 OpenAI 모델 접근(`openai.gpt-6-astra` 또는 `openai.gpt-5.6-sol`)
 - 배포 권한이 있는 AWS 자격증명과 AWS CDK 부트스트랩을 마친 계정
 - Node.js 20.12 이상, [uv](https://docs.astral.sh/uv/), AWS CLI, GitHub CLI(`gh`)
@@ -44,9 +44,16 @@ git push -u origin main
 
 ## 2. 배포
 
+리전과 저장소를 환경 변수로 지정합니다. 이후 명령은 이 값을 사용합니다.
+
+```bash
+export AWS_REGION=us-east-1
+export GITHUB_REPO=<owner>/<name>
+```
+
 ```bash
 cd SecReviewAgent
-GITHUB_REPO=<owner>/<name> agentcore deploy --region us-east-1
+agentcore deploy --region "$AWS_REGION"
 ```
 
 첫 배포는 이미지 빌드를 포함해 10분쯤 걸립니다. AgentCore Runtime, IAM 역할, S3 버킷이 만들어집니다.
@@ -54,15 +61,15 @@ GITHUB_REPO=<owner>/<name> agentcore deploy --region us-east-1
 저장소의 OIDC 주체 접두사에 `@`가 있으면 그 값을 함께 지정합니다.
 
 ```bash
-gh api repos/<owner>/<name>/actions/oidc/customization/sub --jq .sub_claim_prefix
-GITHUB_REPO=<owner>/<name> GITHUB_OIDC_SUBJECT_PREFIX='repo:<owner>@<id>/<name>@<id>' agentcore deploy --region us-east-1
+gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix
+GITHUB_OIDC_SUBJECT_PREFIX='repo:<owner>@<id>/<name>@<id>' agentcore deploy --region "$AWS_REGION"
 ```
 
 계정에 GitHub OIDC 공급자가 이미 있으면 ARN을 함께 지정합니다.
 
 ```bash
 aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?contains(Arn, 'token.actions.githubusercontent.com')].Arn" --output text
-GITHUB_REPO=<owner>/<name> GITHUB_OIDC_PROVIDER_ARN=<provider-arn> agentcore deploy --region us-east-1
+GITHUB_OIDC_PROVIDER_ARN=<provider-arn> agentcore deploy --region "$AWS_REGION"
 ```
 
 `agentcore deploy`는 계정 전체 설정인 Amazon CloudWatch Transaction Search를 켭니다. 그대로 두려면 배포 전에 `~/.agentcore/config.json`에 `"transactionSearch": false`를 넣습니다.
@@ -73,7 +80,7 @@ GitHub 저장소의 Settings, Secrets and variables, Actions, Variables 탭에 �
 
 | 변수 | 값 |
 |---|---|
-| `AWS_REGION` | `us-east-1` |
+| `AWS_REGION` | 배포한 리전 |
 | `AWS_ROLE_ARN` | 스택 출력 `InvokerRoleArn` |
 | `SCAN_BUCKET` | 스택 출력 `ScanBucketName` |
 | `BMA_RUNTIME_ARN` | `agentcore status --json`의 Runtime ARN |
@@ -87,7 +94,7 @@ GitHub 저장소의 Settings, Secrets and variables, Actions, Variables 탭에 �
 스택 출력은 다음 명령으로 확인합니다.
 
 ```bash
-aws cloudformation describe-stacks --stack-name AgentCore-SecReviewAgent-default --region us-east-1 --query 'Stacks[0].Outputs'
+aws cloudformation describe-stacks --stack-name AgentCore-SecReviewAgent-default --region "$AWS_REGION" --query 'Stacks[0].Outputs'
 ```
 
 ## 4. 시연
@@ -119,9 +126,12 @@ gh pr create --base main --head demo/safe-change --fill
 러너를 AWS 계정의 Amazon EKS에서 실행하려면 클러스터를 만들고 러너를 등록합니다.
 
 ```bash
+export CLUSTER_NAME=bma-security-ops-runners
 ADMIN_CIDR=$(curl -s https://checkip.amazonaws.com)/32 envsubst < runners/eks/cluster.yaml | eksctl create cluster -f - --kubeconfig .secreview.kubeconfig
-KUBECONFIG=$PWD/.secreview.kubeconfig runners/register.sh <owner>/<name>
+KUBECONFIG=$PWD/.secreview.kubeconfig runners/register.sh "$GITHUB_REPO"
 ```
+
+클러스터 이름과 리전은 `CLUSTER_NAME`, `AWS_REGION`에서 읽습니다. 러너 레이블을 바꾸려면 `RUNNER_LABEL`을 지정합니다.
 
 등록 토큰은 1시간 동안 유효하므로 그 뒤에는 `runners/register.sh`를 다시 실행합니다. 러너가 준비되면 저장소 변수 `RUNNER_LABELS`를 `["self-hosted","linux"]`로 설정합니다.
 
@@ -138,13 +148,13 @@ uv run --with pytest pytest tests/vm_scripts -q
 ```bash
 cd SecReviewAgent
 agentcore remove all --yes
-agentcore deploy --region us-east-1 --yes
+agentcore deploy --region "$AWS_REGION" --yes
 ```
 
 EKS 클러스터를 만들었다면 함께 삭제합니다.
 
 ```bash
-eksctl delete cluster --name secops-daybreak-runners --region us-east-1
+eksctl delete cluster --name "$CLUSTER_NAME" --region "$AWS_REGION"
 ```
 
 삭제 후에도 CloudWatch 로그 그룹 4개가 남고, Amazon ECR 저장소의 AWS KMS 키는 삭제 대기 상태로 30일 동안 남습니다. 기존 GitHub OIDC 공급자를 재사용했다면 그 공급자도 그대로 있습니다.
