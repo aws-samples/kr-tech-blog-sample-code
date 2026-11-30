@@ -51,28 +51,28 @@ export AWS_REGION=us-east-1
 export GITHUB_REPO=<owner>/<name>
 ```
 
+배포하기 전에 저장소의 OIDC 주체 접두사와 계정의 GitHub OIDC 공급자를 확인합니다.
+
+```bash
+gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix
+aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?contains(Arn, 'token.actions.githubusercontent.com')].Arn" --output text
+```
+
+접두사에 `@`가 있으면 `GITHUB_OIDC_SUBJECT_PREFIX`를, 공급자가 이미 있으면 `GITHUB_OIDC_PROVIDER_ARN`을 지정합니다. 해당하지 않는 변수는 생략합니다.
+
+```bash
+export GITHUB_OIDC_SUBJECT_PREFIX='repo:<owner>@<id>/<name>@<id>'
+export GITHUB_OIDC_PROVIDER_ARN=<provider-arn>
+```
+
+`agentcore deploy`는 계정 전체 설정인 Amazon CloudWatch Transaction Search를 켭니다. 그대로 두려면 배포 전에 `~/.agentcore/config.json`에 `"transactionSearch": false`를 넣습니다.
+
 ```bash
 cd SecReviewAgent
 agentcore deploy --region "$AWS_REGION"
 ```
 
 첫 배포는 이미지 빌드를 포함해 10분쯤 걸립니다. AgentCore Runtime, IAM 역할, S3 버킷이 만들어집니다.
-
-저장소의 OIDC 주체 접두사에 `@`가 있으면 그 값을 함께 지정합니다.
-
-```bash
-gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" --jq .sub_claim_prefix
-GITHUB_OIDC_SUBJECT_PREFIX='repo:<owner>@<id>/<name>@<id>' agentcore deploy --region "$AWS_REGION"
-```
-
-계정에 GitHub OIDC 공급자가 이미 있으면 ARN을 함께 지정합니다.
-
-```bash
-aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?contains(Arn, 'token.actions.githubusercontent.com')].Arn" --output text
-GITHUB_OIDC_PROVIDER_ARN=<provider-arn> agentcore deploy --region "$AWS_REGION"
-```
-
-`agentcore deploy`는 계정 전체 설정인 Amazon CloudWatch Transaction Search를 켭니다. 그대로 두려면 배포 전에 `~/.agentcore/config.json`에 `"transactionSearch": false`를 넣습니다.
 
 ## 3. 저장소 변수
 
