@@ -53,9 +53,9 @@
     "startedAt": "2026-11-25T08:40:20.581814Z",
     "status": "completed",
     "target": {
-      "baseRevision": "9d0a39c7fdd236828d8665db53871e1320ec2078",
+      "baseRevision": "1111111111111111111111111111111111111111",
       "displayName": "repo",
-      "headRevision": "5e7968194c8335266a337125c41c40bbc6a925c4",
+      "headRevision": "2222222222222222222222222222222222222222",
       "kind": "git_diff",
       "snapshotDigest": "codex-security-snapshot/v1:sha256:1eb63ee20df63ee43cfd97863a25fa34293ce3bed4171ec8a06c0cdf3ffded85",
       "targetId": "target_sha256_a98488812babdb7751d31bf4b87c2aa663a70c6c5f91e3eeff06f227d1de783c"
@@ -68,7 +68,7 @@
         "includePaths": [
           "."
         ],
-        "summary": "Repository-wide architecture model for revision 5e7968194c8335266a337125c41c40bbc6a925c4."
+        "summary": "Repository-wide architecture model for revision 2222222222222222222222222222222222222222."
       }
     }
   },

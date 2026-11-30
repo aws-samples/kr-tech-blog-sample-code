@@ -1,5 +1,6 @@
 # A small EKS cluster for self-hosted GitHub Actions runners.
 #
+#   export CLUSTER_NAME=<cluster name> AWS_REGION=<region>
 #   ADMIN_CIDR=$(curl -s https://checkip.amazonaws.com)/32 \
 #     envsubst < runners/eks/cluster.yaml | eksctl create cluster -f - --kubeconfig .secreview.kubeconfig
 #
@@ -9,10 +10,10 @@ apiVersion: eksctl.io/v1alpha5
 kind: ClusterConfig
 
 metadata:
-  name: secops-daybreak-runners
-  region: us-east-1
+  name: ${CLUSTER_NAME}
+  region: ${AWS_REGION}
   tags:
-    project: secops-daybreak
+    project: ${CLUSTER_NAME}
 
 vpc:
   nat:
@@ -42,4 +43,4 @@ managedNodeGroups:
     # Runner pods run pull request code: keep them away from the node's IAM credentials.
     disablePodIMDS: true
     tags:
-      project: secops-daybreak
+      project: ${CLUSTER_NAME}
