@@ -1,0 +1,26 @@
+{
+  "name": "SecReviewAgent",
+  "version": 2,
+  "managedBy": "CDK",
+  "runtimes": [
+    {
+      "name": "agent",
+      "build": "Container",
+      "entrypoint": "lifecycle/server.py",
+      "codeLocation": "app/agent",
+      "dockerfile": "Dockerfile",
+      "additionalPolicies": [
+        "bma-acr-policy.json"
+      ],
+      "bedrockManagedAgents": true,
+      "lifecycleConfiguration": {
+        "idleRuntimeSessionTimeout": 600,
+        "maxLifetime": 3600
+      },
+      "tags": {
+        "agentcore:template": "BedrockManagedAgents"
+      },
+      "protocol": "HTTP"
+    }
+  ]
+}

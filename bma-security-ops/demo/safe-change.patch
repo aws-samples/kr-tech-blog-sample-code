@@ -1,0 +1,25 @@
+diff --git a/sample-app/app.py b/sample-app/app.py
+index d866911..5e61a47 100644
+--- a/sample-app/app.py
++++ b/sample-app/app.py
+@@ -29,3 +29,8 @@ def read_note(name):
+     if not target.is_relative_to(NOTES_DIR) or not target.is_file():
+         abort(404)
+     return target.read_text()
++
++
++@app.get("/health")
++def health():
++    return jsonify({"status": "ok"})
+diff --git a/sample-app/tests/test_app.py b/sample-app/tests/test_app.py
+index 8c470b4..3fc134c 100644
+--- a/sample-app/tests/test_app.py
++++ b/sample-app/tests/test_app.py
+@@ -6,3 +6,7 @@ def test_get_user_uses_parameter(client):
+ def test_read_note_rejects_traversal(client):
+     assert client.get("/notes/welcome.txt").status_code == 200
+     assert client.get("/notes/..%2Fapp.py").status_code == 404
++
++
++def test_health(client):
++    assert client.get("/health").json == {"status": "ok"}

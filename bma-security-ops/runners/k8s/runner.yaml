@@ -1,0 +1,85 @@
+# Self-hosted GitHub Actions runners for the security review workflow.
+# Runners execute pull request code, so the pods get no Kubernetes credentials,
+# no node credentials, and no network path into the cluster or the VPC.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gha-runner
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: runner-egress
+  namespace: gha-runner
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  # No ingress rules: nothing may connect to a runner.
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # HTTPS to the internet only: GitHub, AWS APIs, package indexes.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: runner
+  namespace: gha-runner
+spec:
+  replicas: 2
+  # Replace runners in place: a small node has no room for a surge of extra pods.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: runner }
+  template:
+    metadata:
+      labels: { app: runner }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: runner
+          image: ghcr.io/actions/actions-runner:2.338.2
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              ./config.sh --unattended --ephemeral --disableupdate \
+                --url "$RUNNER_URL" --token "$RUNNER_TOKEN" \
+                --name "$(hostname)-$RANDOM" --labels "$RUNNER_LABELS"
+              unset RUNNER_TOKEN
+              exec ./run.sh
+          env:
+            - name: RUNNER_URL
+              valueFrom: { configMapKeyRef: { name: runner-config, key: url } }
+            - name: RUNNER_LABELS
+              valueFrom: { configMapKeyRef: { name: runner-config, key: labels } }
+            - name: RUNNER_TOKEN
+              valueFrom: { secretKeyRef: { name: runner-registration, key: token } }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { memory: 3Gi }

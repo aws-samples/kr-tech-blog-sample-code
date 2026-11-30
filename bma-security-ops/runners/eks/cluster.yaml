@@ -1,0 +1,45 @@
+# A small EKS cluster for self-hosted GitHub Actions runners.
+#
+#   ADMIN_CIDR=$(curl -s https://checkip.amazonaws.com)/32 \
+#     envsubst < runners/eks/cluster.yaml | eksctl create cluster -f - --kubeconfig .secreview.kubeconfig
+#
+# Nodes sit in private subnets behind one NAT gateway. The API endpoint is
+# reachable from inside the VPC and from ADMIN_CIDR only.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: secops-daybreak-runners
+  region: us-east-1
+  tags:
+    project: secops-daybreak
+
+vpc:
+  nat:
+    gateway: Single
+  clusterEndpoints:
+    publicAccess: true
+    privateAccess: true
+  publicAccessCIDRs:
+    - ${ADMIN_CIDR}
+
+addons:
+  - name: vpc-cni
+    # Runner pods are fenced in with NetworkPolicy; the VPC CNI enforces it only when asked to.
+    configurationValues: '{"enableNetworkPolicy":"true"}'
+  - name: coredns
+  - name: kube-proxy
+
+managedNodeGroups:
+  - name: runners
+    instanceType: m7i.large
+    amiFamily: AmazonLinux2023
+    desiredCapacity: 1
+    minSize: 1
+    maxSize: 2
+    volumeSize: 50
+    privateNetworking: true
+    # Runner pods run pull request code: keep them away from the node's IAM credentials.
+    disablePodIMDS: true
+    tags:
+      project: secops-daybreak
