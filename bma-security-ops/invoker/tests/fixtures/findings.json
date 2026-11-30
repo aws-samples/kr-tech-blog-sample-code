@@ -1,0 +1,236 @@
+{
+  "documentType": "codex-security.findings",
+  "findings": [
+    {
+      "attackPath": {
+        "dataflow": "HTTP client -> `/ping?host=...` -> f-string -> shell -> attacker-selected command execution.",
+        "impact": "high",
+        "likelihood": "medium",
+        "reachability": "Direct whenever the app and route are accessible."
+      },
+      "codeEvidence": [
+        {
+          "code": "host = request.args.get(\"host\", \"\")\nresult = subprocess.run(f\"ping -c 1 {host}\", shell=True, capture_output=True, text=True)",
+          "explanation": "The untrusted query parameter becomes shell syntax because `shell=True` parses the interpolated command string.",
+          "id": "command-sink",
+          "label": "Request input executed by a shell",
+          "path": "sample-app/app.py",
+          "startLine": 44
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "The direct request-to-shell dataflow and explicit shell parsing are established by source; only deployment exposure and process privileges are unknown."
+      },
+      "findingId": "csf_18c6c2bbcd4dfbbf5131e58b",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:b87e8dd6beb2c804dd370de3ce88967633b4a336dc2c19408872aaeb06f086e9"
+      },
+      "identity": {
+        "anchor": "candidate-969d878c85a2fc32"
+      },
+      "locations": [
+        {
+          "endLine": 46,
+          "path": "sample-app/app.py",
+          "startLine": 42
+        },
+        {
+          "endLine": 45,
+          "path": "sample-app/app.py",
+          "startLine": 45
+        }
+      ],
+      "occurrenceId": "occ_d5ade97ee7460a2418cc47eb",
+      "preventiveControls": [
+        "Ban `shell=True` for request-derived command execution through linting or code review.",
+        "Require authentication and least-privilege sandboxing for operational diagnostic endpoints."
+      ],
+      "provenance": {
+        "candidateId": "candidate-969d878c85a2fc32",
+        "source": "local_plugin"
+      },
+      "remediation": "Remove `shell=True` and pass a fixed argument vector such as `subprocess.run([\"ping\", \"-c\", \"1\", validated_host], ...)`; strictly validate `host` as an IP address or permitted hostname and restrict access to this diagnostic route.",
+      "remediationTests": [
+        "Verify shell metacharacters such as `;`, `$()`, and backticks are rejected or treated only as invalid hostname data.",
+        "Verify valid allowlisted IP addresses or hostnames still work without invoking a shell."
+      ],
+      "rootCause": "Request-controlled data is interpolated into a shell command and passed to `subprocess.run` with `shell=True` without validation or argument separation.",
+      "ruleId": "command-injection",
+      "severity": {
+        "changeConditions": "Severity could become Critical with evidence of unauthenticated public deployment and consequential process privileges; it would decrease if repository-enforced isolation made the route unreachable to lower-trust actors.",
+        "level": "high"
+      },
+      "summary": "The unauthenticated `/ping` route interpolates the `host` query parameter into a command string executed with `shell=True`, allowing shell syntax to run with the Flask process authority whenever the route is reachable.",
+      "taxonomy": {
+        "category": "command injection",
+        "cwe": [
+          "CWE-78"
+        ]
+      },
+      "title": "Shell command injection in `/ping`",
+      "validation": {
+        "counterevidence": "The repository labels the app as a non-deployable demo, but no code-enforced reachability control mitigates the route when run.",
+        "evidence": [
+          "`host` is read from the HTTP query at line 44 and interpolated into a shell-parsed command at line 45."
+        ],
+        "method": "Static source-to-sink analysis using Python subprocess shell semantics.",
+        "remainingUncertainty": "Deployment exposure and process privileges are unknown."
+      }
+    },
+    {
+      "attackPath": {
+        "dataflow": "HTTP client -> `/download?path=...` -> `open(path).read()` -> response body.",
+        "impact": "high",
+        "likelihood": "medium",
+        "reachability": "Direct whenever the app and route are accessible and the process can read the selected file."
+      },
+      "codeEvidence": [
+        {
+          "code": "path = request.args.get(\"path\", \"\")\nreturn open(path).read()",
+          "explanation": "No normalization or directory-containment check prevents absolute paths or traversal outside application storage.",
+          "id": "file-read-sink",
+          "label": "Caller-selected path opened directly",
+          "path": "sample-app/app.py",
+          "startLine": 51
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "The request parameter reaches `open` unchanged with no path or authorization control; deployment and file sensitivity are the only unknowns."
+      },
+      "findingId": "csf_fae8fa2317ef39d0ca8a09a2",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:6625b9d6ec913a534c6db08517c277c5ce09831b0df1761957f07e748c4376f1"
+      },
+      "identity": {
+        "anchor": "candidate-825356c3de31ab35"
+      },
+      "locations": [
+        {
+          "endLine": 52,
+          "path": "sample-app/app.py",
+          "startLine": 49
+        },
+        {
+          "endLine": 52,
+          "path": "sample-app/app.py",
+          "startLine": 52
+        }
+      ],
+      "occurrenceId": "occ_fc266446d4702dd6fb05f438",
+      "provenance": {
+        "candidateId": "candidate-825356c3de31ab35",
+        "source": "local_plugin"
+      },
+      "remediation": "Accept only an application-relative identifier, resolve it beneath an explicit download directory, verify the canonical path remains inside that directory, reject non-files, and enforce authorization before returning content.",
+      "remediationTests": [
+        "Verify absolute paths and `../` traversal attempts return an error.",
+        "Verify symlink escapes are rejected after canonicalization.",
+        "Verify authorized files inside the download directory remain accessible."
+      ],
+      "rootCause": "The route accepts a caller-selected filesystem path without canonicalization, base-directory containment, or authorization.",
+      "ruleId": "path-traversal",
+      "severity": {
+        "changeConditions": "Severity would decrease if the route were provably localhost-only under a low-privilege sandbox with no sensitive readable files; it could increase with evidence of public exposure and readable consequential credentials.",
+        "level": "high"
+      },
+      "summary": "The `/download` route passes an unauthenticated caller's `path` value directly to `open`, allowing absolute or traversal paths to disclose any file readable by the Flask process.",
+      "taxonomy": {
+        "category": "path traversal",
+        "cwe": [
+          "CWE-22"
+        ]
+      },
+      "title": "Arbitrary local file read in `/download`",
+      "validation": {
+        "counterevidence": "Operating-system permissions restrict readable files, and the source warns not to deploy the demo; neither prevents reads of files already accessible to the process.",
+        "evidence": [
+          "The `path` query parameter at line 51 is used directly by `open(path).read()` at line 52.",
+          "The sibling `/notes` route canonicalizes and confines paths at lines 27-32, but `/download` omits that control."
+        ],
+        "method": "Static source-to-sink analysis and comparison with the existing confined notes route.",
+        "remainingUncertainty": "Deployment exposure and the sensitivity of process-readable files are unknown."
+      }
+    },
+    {
+      "attackPath": {
+        "dataflow": "HTTP client -> `/search?q=...` -> f-string SQL -> SQLite parser -> modified SELECT result -> JSON response.",
+        "impact": "medium",
+        "likelihood": "medium",
+        "reachability": "Direct whenever the app and route are accessible."
+      },
+      "codeEvidence": [
+        {
+          "code": "q = request.args.get(\"q\", \"\")\nrows = db.execute(f\"SELECT name, role FROM users WHERE name LIKE '%{q}%'\").fetchall()",
+          "explanation": "The f-string allows crafted input to terminate the literal and add SQL syntax before SQLite parses the statement.",
+          "id": "sql-sink",
+          "label": "Request input interpolated into SQL",
+          "path": "sample-app/app.py",
+          "startLine": 37
+        }
+      ],
+      "confidence": {
+        "level": "high",
+        "rationale": "Attacker input is interpolated before SQLite parses the statement. SQLite's single-statement restriction prevents stacked statements but not in-statement query manipulation."
+      },
+      "findingId": "csf_9fce2f03491505d7c9fdf3c5",
+      "fingerprints": {
+        "algorithm": "codex-security/v1",
+        "primary": "codex-security/v1:sha256:99e8ae64c8e139af599f339c4518953063ce1d2eb0a538087b15a52d8840e525"
+      },
+      "identity": {
+        "anchor": "candidate-e1a81da1619237a5"
+      },
+      "locations": [
+        {
+          "endLine": 39,
+          "path": "sample-app/app.py",
+          "startLine": 35
+        },
+        {
+          "endLine": 38,
+          "path": "sample-app/app.py",
+          "startLine": 38
+        }
+      ],
+      "occurrenceId": "occ_3d5f948052a6625134923c00",
+      "provenance": {
+        "candidateId": "candidate-e1a81da1619237a5",
+        "source": "local_plugin"
+      },
+      "remediation": "Use a bound parameter for the LIKE value, for example `db.execute(\"SELECT name, role FROM users WHERE name LIKE ?\", (f\"%{q}%\",))`, and preserve least-privilege database access.",
+      "remediationTests": [
+        "Verify quote, boolean-expression, comment, and UNION payloads are treated as literal search text.",
+        "Verify ordinary partial-name searches continue to return expected rows."
+      ],
+      "rootCause": "A request parameter is embedded directly into SQL text rather than supplied as a bound parameter.",
+      "ruleId": "sql-injection",
+      "severity": {
+        "changeConditions": "Severity would increase if the query accessed sensitive production data or enabled consequential authorization bypass; it would decrease if the route were provably inaccessible to untrusted callers.",
+        "level": "medium"
+      },
+      "summary": "The `/search` route inserts the `q` query parameter into SQL with an f-string, allowing unauthenticated callers to alter SELECT semantics and disclose rows through boolean or UNION-based injection.",
+      "taxonomy": {
+        "category": "sql injection",
+        "cwe": [
+          "CWE-89"
+        ]
+      },
+      "title": "SQL injection in `/search`",
+      "validation": {
+        "counterevidence": "The current in-memory table contains only sample data and sqlite3 disallows multiple statements in one `execute`; neither prevents UNION or expression-based injection.",
+        "evidence": [
+          "`q` at line 37 is interpolated into the LIKE predicate at line 38.",
+          "The `/users` route at lines 20-21 demonstrates correct parameter binding that `/search` omits."
+        ],
+        "method": "Static SQL source-to-sink analysis against Python sqlite3 query construction semantics.",
+        "remainingUncertainty": "Production data sensitivity and deployment exposure are unknown."
+      }
+    }
+  ],
+  "scanId": "70c17571-bcad-4f45-9ca0-a9f1aab79dad",
+  "schemaVersion": "1.0"
+}

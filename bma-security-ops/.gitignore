@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+node_modules/
+cdk.out/
+*.bundle
+.DS_Store
+.pytest_cache/
+.secreview.env
+.secreview.kubeconfig

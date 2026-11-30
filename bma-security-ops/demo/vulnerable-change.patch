@@ -1,0 +1,36 @@
+diff --git a/sample-app/app.py b/sample-app/app.py
+index d866911..5835824 100644
+--- a/sample-app/app.py
++++ b/sample-app/app.py
+@@ -1,6 +1,7 @@
+ # 시연용 앱. 배포하지 말 것.
+ # Demo app for the security review walkthrough. Do not deploy.
+ import sqlite3
++import subprocess
+ from pathlib import Path
+ 
+ from flask import Flask, abort, jsonify, request
+@@ -29,3 +30,23 @@ def read_note(name):
+     if not target.is_relative_to(NOTES_DIR) or not target.is_file():
+         abort(404)
+     return target.read_text()
++
++
++@app.get("/search")
++def search_users():
++    q = request.args.get("q", "")
++    rows = db.execute(f"SELECT name, role FROM users WHERE name LIKE '%{q}%'").fetchall()
++    return jsonify([{"name": name, "role": role} for name, role in rows])
++
++
++@app.get("/ping")
++def ping():
++    host = request.args.get("host", "")
++    result = subprocess.run(f"ping -c 1 {host}", shell=True, capture_output=True, text=True)
++    return result.stdout
++
++
++@app.get("/download")
++def download():
++    path = request.args.get("path", "")
++    return open(path).read()

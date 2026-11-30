@@ -1,0 +1,112 @@
+name: Security review
+
+# Reviews each pull request with Codex Security running in an Amazon Bedrock
+# Managed Agents session. The runner only packs the source, starts the session,
+# and reports the result; the scan itself runs in your AWS account.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: security-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Codex Security (BMA)
+    # Pull requests from forks get no AWS credentials.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    # GitHub-hosted by default. To use self-hosted runners, set the repository
+    # variable RUNNER_LABELS to a JSON array, for example ["self-hosted","linux"].
+    runs-on: ${{ fromJSON(vars.RUNNER_LABELS || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    permissions:
+      id-token: write # assume the AWS role through OIDC
+      contents: read
+      pull-requests: write # post the review comment
+      security-events: write # upload SARIF
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # Installs exactly the versions in invoker/uv.lock: this job holds AWS credentials.
+      - name: Install the invoker
+        run: |
+          pip install uv==0.12.1
+          uv sync --frozen --no-dev --project invoker
+          echo "$PWD/invoker/.venv/bin" >> "$GITHUB_PATH"
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-duration-seconds: 3600
+
+      - name: Scan in Bedrock Managed Agents
+        env:
+          SCAN_BUCKET: ${{ vars.SCAN_BUCKET }}
+          BMA_RUNTIME_ARN: ${{ vars.BMA_RUNTIME_ARN }}
+          BMA_SESSION_ROLE_ARN: ${{ vars.BMA_SESSION_ROLE_ARN }}
+          BMA_MODEL_ID: ${{ vars.BMA_MODEL_ID }}
+          SCAN_RETRIES: ${{ vars.SCAN_RETRIES || '0' }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        # `exec` makes secreview the step's own process, so a cancelled run's
+        # signal reaches it and it deletes the BMA session before exiting.
+        run: |
+          base="$(git merge-base "$BASE_SHA" "$HEAD_SHA")"
+          exec secreview scan --repo-dir . --base "$base" --head "$HEAD_SHA" \
+            --run-id "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --out "$RUNNER_TEMP/secreview" --retries "$SCAN_RETRIES"
+
+      # The report, threat model and findings. status.json stays out: its failure
+      # reason is free text from the scan VM and can carry a presigned URL.
+      - name: Upload the scan results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codex-security-results
+          path: ${{ runner.temp }}/secreview/runs/*/results
+          if-no-files-found: ignore
+
+      - name: Report
+        id: report
+        # Runs after a failed scan step too, but not for a cancelled (superseded) run.
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FAIL_ON: ${{ vars.FAIL_ON_SEVERITY || 'high' }}
+          BMA_MODEL_ID: ${{ vars.BMA_MODEL_ID }}
+        run: |
+          set +e
+          secreview report-github --result "$RUNNER_TEMP/secreview/result.json" \
+            --repo "$GITHUB_REPOSITORY" --pr "$PR_NUMBER" --fail-on "$FAIL_ON" \
+            --model "$BMA_MODEL_ID" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --sarif-out "$RUNNER_TEMP/secreview/results.sarif"
+          code=$?
+          if [ -f "$RUNNER_TEMP/secreview/results.sarif" ]; then
+            echo "sarif=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$code"
+
+      - name: Upload SARIF
+        if: ${{ !cancelled() && steps.report.outputs.sarif == 'true' && (vars.UPLOAD_SARIF || 'true') == 'true' }}
+        uses: github/codeql-action/upload-sarif@b96794f015dfd88f77b49b1c93e0fa7110f94c63 # v4.38.0
+        with:
+          sarif_file: ${{ runner.temp }}/secreview/results.sarif
+          sha: ${{ github.event.pull_request.head.sha }}
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          category: codex-security-bma

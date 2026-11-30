@@ -1,0 +1,6 @@
+{
+  "name": "pr-security-review",
+  "version": "0.1.0",
+  "description": "Fetches a pull request's source, reviews it with Codex Security, and publishes the results.",
+  "skills": "./skills/"
+}

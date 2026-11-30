@@ -1,0 +1,76 @@
+{
+  "documentType": "codex-security.scan-manifest",
+  "scan": {
+    "artifacts": [
+      {
+        "mediaType": "application/json",
+        "path": "findings.json",
+        "sha256": "0698922158b2861128a5c9830204da43c4bc312553bcab0795a1b3b6507bbf7c"
+      }
+    ],
+    "completedAt": "2026-11-25T08:42:29.229461Z",
+    "findingsRef": "findings.json",
+    "id": "70c17571-bcad-4f45-9ca0-a9f1aab79dad",
+    "mode": "branch_diff",
+    "preservedCheckpointHeads": {
+      ".": "checkpoint-heads/e6cd3985c52f9beabfdef31010e6897c7edc1476cbc1c589d79b4b1b10606092.json"
+    },
+    "preservedSources": {
+      "checkpoint-heads/e6cd3985c52f9beabfdef31010e6897c7edc1476cbc1c589d79b4b1b10606092.json": "e6cd3985c52f9beabfdef31010e6897c7edc1476cbc1c589d79b4b1b10606092",
+      "checkpoints/82d0daafa7919e73593d7a84cf9662dcf48058c7d24659ec76563a087f113eff.json": "82d0daafa7919e73593d7a84cf9662dcf48058c7d24659ec76563a087f113eff",
+      "checkpoints/ad65c8055d42c12e0dc7881ebb66adb677acad7561df775194740eec211c357e.json": "7633523573ae38cafaa00f4dacedc13a452e73322883a23b14150750473f0745",
+      "checkpoints/e8ae0cfeee64834257ed2a61ba70a79552ab20620cc483872a86754fd270495d.json": "6a8558c23e3dac2e2811960a4b035a6df674a520198f4700246f6fd5eff1562b",
+      "checkpoints/f96d2e3f489c3fc768f409826d56d48707a8b55739522ce9516eda29526f2124.json": "f96d2e3f489c3fc768f409826d56d48707a8b55739522ce9516eda29526f2124",
+      "source-order/6d3cad866531955272fb64576446b0a6f95a49fd7751ad2c65e83307454ac4c3.json": "6d3cad866531955272fb64576446b0a6f95a49fd7751ad2c65e83307454ac4c3"
+    },
+    "producer": {
+      "name": "codex-security-plugin",
+      "version": "0.1.95"
+    },
+    "review": {
+      "excludedPaths": []
+    },
+    "scope": {
+      "artifactsReviewed": [
+        "sample-app/app.py",
+        "sample-app/requirements.txt",
+        "sample-app/conftest.py",
+        "baseline sample-app/app.py"
+      ],
+      "excludePaths": [],
+      "includePaths": [
+        "."
+      ],
+      "limitations": [
+        "Deployment exposure, process privileges, and production data/file sensitivity are not defined.",
+        "The repository explicitly labels the application as a demo that should not be deployed."
+      ],
+      "runtimeStatus": "No runtime tests or proof-of-concept payloads were executed; source evidence was sufficient for direct dataflows.",
+      "summary": "Reviewed the complete one-file diff and supporting Flask application context.",
+      "validationMode": "Static source review with source-to-sink validation and attack-path analysis."
+    },
+    "sealedAt": "2026-11-25T08:42:29.229461Z",
+    "startedAt": "2026-11-25T08:40:20.581814Z",
+    "status": "completed",
+    "target": {
+      "baseRevision": "9d0a39c7fdd236828d8665db53871e1320ec2078",
+      "displayName": "repo",
+      "headRevision": "5e7968194c8335266a337125c41c40bbc6a925c4",
+      "kind": "git_diff",
+      "snapshotDigest": "codex-security-snapshot/v1:sha256:1eb63ee20df63ee43cfd97863a25fa34293ce3bed4171ec8a06c0cdf3ffded85",
+      "targetId": "target_sha256_a98488812babdb7751d31bf4b87c2aa663a70c6c5f91e3eeff06f227d1de783c"
+    },
+    "threatModel": {
+      "content": "# Threat Model\n\n## Architecture\nThis repository contains a small Flask application in `sample-app/app.py`. HTTP GET routes accept query/path parameters and directly access an in-memory SQLite database, the host filesystem, or operating-system subprocesses. The repository labels the application as a demonstration that should not be deployed (`sample-app/app.py:1-2`), but the route implementations themselves contain no authentication or network-origin restriction (`sample-app/app.py:9,18-52`).\n\n## Assets\n- Integrity and confidentiality of the host process and operating-system account.\n- Files readable by the Flask process, including data outside the intended notes directory.\n- User names and roles held by the SQLite database.\n- Availability of the application and host resources.\n\n## Trust Boundaries\n- Untrusted HTTP clients cross the Flask request boundary through route and query parameters (`sample-app/app.py:18-52`).\n- SQL queries cross from application strings into SQLite. `/users` uses parameter binding (`sample-app/app.py:20-24`), while `/search` constructs SQL text from request data (`sample-app/app.py:35-39`).\n- `/ping` crosses from HTTP input into the operating-system shell and subprocess boundary (`sample-app/app.py:42-46`).\n- `/notes` confines resolved paths beneath `NOTES_DIR` (`sample-app/app.py:27-32`), while `/download` passes an HTTP parameter directly to `open` (`sample-app/app.py:49-52`).\n\n## Attacker Capabilities\nAssume an unauthenticated client can send crafted HTTP parameters to exposed routes if the demo app is run. Do not assume the attacker already has local shell access, filesystem access, database authority, or control of trusted deployment configuration. Because the repository says not to deploy the app, external reachability is deployment-dependent; source-level route reachability remains established.\n\n## Security Objectives\n- Never interpolate request-controlled values into SQL statements; preserve parameterized queries.\n- Never invoke a shell with request-controlled command text; validate and safely pass fixed command arguments if diagnostics are required.\n- Constrain file reads to an explicit application-owned directory using canonicalized paths and authorization checks.\n- Avoid exposing privileged host operations through unauthenticated routes.\n\n## Prioritized Threat Scenarios\n1. A client injects shell metacharacters through `/ping`, causing commands to execute with the Flask process authority.\n2. A client supplies an arbitrary path to `/download`, reading files accessible to the process outside application storage.\n3. A client injects SQL syntax through `/search`, changing query semantics and disclosing or manipulating database data where the driver permits it.\n\n## Assumptions and Unknowns\n- No deployment manifest, authentication middleware, reverse-proxy policy, or production entry point is present, so internet exposure and process privileges are unknown.\n- SQLite `execute` restricts execution to one statement, but expression/union-based query manipulation remains possible.\n- The in-memory sample database contains demonstration identities only; analogous deployment data sensitivity is unknown.",
+      "format": "markdown",
+      "origin": "generated",
+      "scope": {
+        "includePaths": [
+          "."
+        ],
+        "summary": "Repository-wide architecture model for revision 5e7968194c8335266a337125c41c40bbc6a925c4."
+      }
+    }
+  },
+  "schemaVersion": "1.0"
+}
