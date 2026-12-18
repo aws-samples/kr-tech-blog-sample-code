@@ -209,11 +209,13 @@ cd ..
 
 # 5. 첫 번째 Cognito 관리자 사용자 생성
 #    (deploy.sh가 풀 id가 포함된 정확한 명령을 출력합니다; username은 반드시 이메일이어야 함)
+#    임시 비밀번호는 Cognito가 무작위로 만들어 $ADMIN_EMAIL로 보냅니다.
+#    메일이 오지 않으면 docs/ko/ADMIN_GUIDE.md §5를 참고하세요.
 aws cognito-idp admin-create-user \
     --user-pool-id <cognito-pool-id> \
     --username "$ADMIN_EMAIL" \
     --user-attributes Name=email,Value="$ADMIN_EMAIL" Name=email_verified,Value=true \
-    --temporary-password 'TempPass1!' \
+    --desired-delivery-mediums EMAIL \
     --region "$REGION"
 
 # 6. NVIDIA 모델을 S3에 사전 캐싱(백그라운드, 30–60분)
