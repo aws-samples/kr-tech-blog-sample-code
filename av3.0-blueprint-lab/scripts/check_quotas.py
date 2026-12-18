@@ -35,6 +35,7 @@ Read-only: needs servicequotas:GetServiceQuota / ListServiceQuotas.
 from __future__ import annotations
 
 import argparse
+import ast
 import pathlib
 import sys
 
@@ -50,15 +51,33 @@ PIPELINE_CONFIG = REPO / "web" / "user" / "src" / "data" / "pipeline-config.ts"
 _QUOTA_PREFIX = "Studio JupyterLab Apps running on "
 
 
+def _literal_assignments(path: pathlib.Path, names: set[str]) -> dict:
+    """Top-level `NAME = <literal>` values from a generated Python file, without running it.
+
+    instance_rates.py is data written by refresh_instance_rates.py. Parsing it with
+    ast.literal_eval reads exactly those dict/number/string literals and raises ValueError
+    on anything else, where exec() would have run whatever the file contained.
+    """
+    tree = ast.parse(path.read_text(), str(path))
+    values = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names):
+            values[node.targets[0].id] = ast.literal_eval(node.value)
+    return values
+
+
 def region_rates(region: str) -> dict[str, float]:
     """The generated Studio-JupyterLab rate table for this region."""
-    ns: dict = {}
     path = SHARED / "instance_rates.py"
     if not path.exists():
         sys.exit("infra/lambda/shared/instance_rates.py is missing — run "
                  "./scripts/refresh_instance_rates.py --region <region>")
-    exec(compile(path.read_text(), str(path), "exec"), ns)  # noqa: S102
-    table = ns.get("RATES_BY_REGION", {})
+    try:
+        table = _literal_assignments(path, {"RATES_BY_REGION"}).get("RATES_BY_REGION", {})
+    except (SyntaxError, ValueError) as exc:
+        sys.exit(f"{path} is not a plain generated rate table ({exc}). Regenerate it:\n"
+                 f"    ./scripts/refresh_instance_rates.py --region <region> --merge")
     if region not in table:
         sys.exit(f"No rate table for {region}. Generate it:\n"
                  f"    ./scripts/refresh_instance_rates.py --region {region} --merge\n"
