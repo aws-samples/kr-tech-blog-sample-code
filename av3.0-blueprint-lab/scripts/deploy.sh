@@ -716,7 +716,10 @@ echo "    Quota pre-flight ran before the deploy. Full report any time:"
 echo "      ./scripts/check_quotas.py --region $REGION --participants N"
 
 echo "Next steps:"
-echo "  1. Create Cognito admin user: aws cognito-idp admin-create-user --user-pool-id $POOL_ID --username admin"
+echo "  1. Create the Cognito admin user (Cognito emails a random temporary password):"
+echo "     aws cognito-idp admin-create-user --user-pool-id $POOL_ID --username \"$ADMIN_EMAIL\" \\"
+echo "       --user-attributes Name=email,Value=\"$ADMIN_EMAIL\" Name=email_verified,Value=true \\"
+echo "       --desired-delivery-mediums EMAIL --region $REGION"
 # Notebook templates are no longer listed here: this script stages them itself (see the
 # staging block above). Leaving them as a manual step meant a deploy could finish "green"
 # while the notebooks participants receive were the previous ones.

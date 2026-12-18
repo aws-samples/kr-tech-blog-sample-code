@@ -56,6 +56,7 @@ this script always calls us-east-1 and passes the target region as a FILTER).
 from __future__ import annotations
 
 import argparse
+import ast
 import datetime as _dt
 import json
 import pathlib
@@ -165,16 +166,31 @@ def fetch_quota_codes(region: str) -> dict[str, str]:
     return codes
 
 
+def _literal_assignments(path: pathlib.Path, names: set[str]) -> dict:
+    """Top-level `NAME = <literal>` values from a generated Python file, without running it.
+
+    instance_rates.py is data written by refresh_instance_rates.py. Parsing it with
+    ast.literal_eval reads exactly those dict/number/string literals and raises ValueError
+    on anything else, where exec() would have run whatever the file contained.
+    """
+    tree = ast.parse(path.read_text(), str(path))
+    values = {}
+    for node in tree.body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and isinstance(node.targets[0], ast.Name) and node.targets[0].id in names):
+            values[node.targets[0].id] = ast.literal_eval(node.value)
+    return values
+
+
 def load_existing() -> tuple[dict[str, dict[str, float]], dict[str, str]]:
     """Read the currently generated tables so --merge can keep other regions."""
     if not OUT_PATH.exists():
         return {}, {}
-    ns: dict = {}
     try:
-        exec(compile(OUT_PATH.read_text(), str(OUT_PATH), "exec"), ns)  # noqa: S102
+        values = _literal_assignments(OUT_PATH, {"RATES_BY_REGION", "QUOTA_CODES"})
     except Exception:  # noqa: BLE001 — a corrupt file must not block regeneration
         return {}, {}
-    return ns.get("RATES_BY_REGION", {}), ns.get("QUOTA_CODES", {})
+    return values.get("RATES_BY_REGION", {}), values.get("QUOTA_CODES", {})
 
 
 def render(by_region: dict[str, dict[str, float]], quota_codes: dict[str, str],

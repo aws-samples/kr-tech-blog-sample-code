@@ -473,9 +473,23 @@ aws cognito-idp admin-create-user \
   --user-pool-id <POOL_ID_FROM_DEPLOY_OUTPUT> \
   --username "$ADMIN_EMAIL" \
   --user-attributes Name=email,Value=$ADMIN_EMAIL Name=email_verified,Value=true \
-  --temporary-password 'TempPass1!' --region $AWS_REGION
+  --desired-delivery-mediums EMAIL --region $AWS_REGION
 ```
-Log in to the admin dashboard; you'll be forced to set a new password.
+Cognito generates a random temporary password and emails it to `$ADMIN_EMAIL` (sender
+`no-reply@verificationemail.com`). Sign in to the admin dashboard with it; you'll be forced
+to set a new password. Never put a fixed temporary password in a script or document.
+
+If the email does not arrive (spam filter, a mail system that rejects the sender), generate a
+random temporary password yourself and set it on the user you just created (`--no-permanent`
+keeps the forced change on first sign-in). It never touches a file and is shown once:
+```bash
+TEMP_PW=$(aws secretsmanager get-random-password --password-length 20 \
+  --require-each-included-type --query RandomPassword --output text)
+aws cognito-idp admin-set-user-password \
+  --user-pool-id <POOL_ID_FROM_DEPLOY_OUTPUT> \
+  --username "$ADMIN_EMAIL" --password "$TEMP_PW" --no-permanent --region $AWS_REGION
+echo "$TEMP_PW"; unset TEMP_PW
+```
 
 ---
 

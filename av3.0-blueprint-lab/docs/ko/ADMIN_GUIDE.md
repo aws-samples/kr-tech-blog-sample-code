@@ -458,9 +458,23 @@ aws cognito-idp admin-create-user \
   --user-pool-id <POOL_ID_FROM_DEPLOY_OUTPUT> \
   --username "$ADMIN_EMAIL" \
   --user-attributes Name=email,Value=$ADMIN_EMAIL Name=email_verified,Value=true \
-  --temporary-password 'TempPass1!' --region $AWS_REGION
+  --desired-delivery-mediums EMAIL --region $AWS_REGION
 ```
-관리자 대시보드에 로그인하면 새 비밀번호를 설정하도록 강제됩니다.
+임시 비밀번호는 Cognito가 무작위로 만들어 `$ADMIN_EMAIL`로 보냅니다(보낸 사람
+`no-reply@verificationemail.com`). 이 비밀번호로 관리자 대시보드에 로그인하면 새 비밀번호를
+설정하도록 강제됩니다. 고정된 임시 비밀번호를 스크립트나 문서에 적지 마세요.
+
+메일이 오지 않으면(스팸 필터, 보낸 사람을 거부하는 메일 시스템 등) 무작위 임시 비밀번호를 직접 만들어
+방금 만든 사용자에게 설정하세요(`--no-permanent`라서 첫 로그인 때 비밀번호 변경은 그대로 강제됩니다).
+파일에 남지 않고 화면에 한 번만 표시됩니다:
+```bash
+TEMP_PW=$(aws secretsmanager get-random-password --password-length 20 \
+  --require-each-included-type --query RandomPassword --output text)
+aws cognito-idp admin-set-user-password \
+  --user-pool-id <POOL_ID_FROM_DEPLOY_OUTPUT> \
+  --username "$ADMIN_EMAIL" --password "$TEMP_PW" --no-permanent --region $AWS_REGION
+echo "$TEMP_PW"; unset TEMP_PW
+```
 
 ---
 

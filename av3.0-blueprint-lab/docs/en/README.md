@@ -218,11 +218,13 @@ cd ..
 
 # 5. Create the first Cognito admin user
 #    (deploy.sh prints the exact command with your pool id; username MUST be an email)
+#    Cognito generates a random temporary password and emails it to $ADMIN_EMAIL.
+#    No email? See docs/en/ADMIN_GUIDE.md §5.
 aws cognito-idp admin-create-user \
     --user-pool-id <cognito-pool-id> \
     --username "$ADMIN_EMAIL" \
     --user-attributes Name=email,Value="$ADMIN_EMAIL" Name=email_verified,Value=true \
-    --temporary-password 'TempPass1!' \
+    --desired-delivery-mediums EMAIL \
     --region "$AWS_REGION"
 
 # 6. Pre-cache NVIDIA models to S3 (background, 30–60 min)

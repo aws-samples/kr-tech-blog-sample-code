@@ -163,11 +163,13 @@ cd ..
 
 # 5. 最初の Cognito 管理者ユーザーを作成
 #    （deploy.sh が、あなたのプール ID を含む正確なコマンドを出力します。ユーザー名は必ずメールアドレスにすること）
+#    一時パスワードは Cognito がランダムに生成し、$ADMIN_EMAIL にメールで送ります。
+#    メールが届かない場合は docs/ja/ADMIN_GUIDE.md §5 を参照。
 aws cognito-idp admin-create-user \
     --user-pool-id <cognito-pool-id> \
     --username "$ADMIN_EMAIL" \
     --user-attributes Name=email,Value="$ADMIN_EMAIL" Name=email_verified,Value=true \
-    --temporary-password 'TempPass1!' \
+    --desired-delivery-mediums EMAIL \
     --region "$REGION"
 
 # 6. NVIDIA モデルを S3 に事前キャッシュ（バックグラウンド、30〜60 分）
