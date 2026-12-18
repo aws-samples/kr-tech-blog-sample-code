@@ -34,6 +34,9 @@ export interface ModuleConfig {
   storageGB: number;
   estimatedMinutes: number;
   awsAdvantage: string;
+  // Displayed as written. Bucket names always carry the {account_id}-{region} suffix the
+  // stack gives them (infra/av30_constructs/storage.py): a name without that suffix is one
+  // anyone can create, so a participant copying it could write to someone else's bucket.
   inputPath: string;
   outputPath: string;
   feedsModules: string[];
@@ -86,8 +89,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 15,
     awsAdvantage:
       "nuScenes-mini is pre-staged in a shared S3 bucket, so exploration starts instantly with no download — CPU-only, a few cents per hour.",
-    inputPath: "s3://av30lab-shared-data/datasets/nuscenes-mini/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
+    inputPath: "s3://av30lab-shared-data-{account_id}-{region}/datasets/nuscenes-mini/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
     feedsModules: ["m02-cosmos-reason"],
     errorHints: {
       CalledProcessError:
@@ -119,8 +122,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 45,
     awsAdvantage:
       "ml.g5.12xlarge (4× A10G, 96 GB total VRAM) shards the 7B VLM across GPUs via device_map=\"auto\"; the SageMaker Distribution GPU image is selected automatically. M2 gates on TOTAL VRAM (96 GB, 10% tolerance), so every alternative listed here passes it as well: the larger g5 sizes, ml.g6.12xlarge / ml.g6.24xlarge (4× L4) and ml.p4d.24xlarge.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m2/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m2/",
     feedsModules: ["m03-cosmos-curator", "m04-opensearch"],
     errorHints: {
       "No GPU detected":
@@ -145,8 +148,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 40,
     awsAdvantage:
       "GPU-accelerated semantic dedup and quality filtering process the captioned clips in minutes rather than hours of CPU work.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/ + users/{userId}/m2/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m3/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/ + users/{userId}/m2/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m3/",
     feedsModules: [
       "m05-cosmos-transfer",
       "m06-cosmos-predict",
@@ -175,8 +178,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 20,
     awsAdvantage:
       "OpenSearch Serverless provides managed k-NN vector search — the AWS-native replacement for Cosmos Dataset Search; the notebook itself only needs CPU.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m2/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m4/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m2/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m4/",
     feedsModules: [],
     errorHints: {
       AccessDenied:
@@ -241,8 +244,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 60,
     awsAdvantage:
       "ml.g5.12xlarge (4× A10G, 22.4 GB/GPU, $7.09/hr in us-west-2, $8.72 in ap-northeast-2) generates weather-augmented clips by sharding across GPUs; EBS-backed scratch keeps intermediate frames off S3. The notebook branches on PER-GPU VRAM: under 38 GB it runs 480p with guardrails OFF (16 of 57 frames). For full 720p with guardrails ON you need ≥38 GB per GPU, and the only type this lab offers with that is ml.p4d.24xlarge (8× A100 40 GB, ~$25.25/hr). No g5 or g6 size reaches that tier: a bigger size adds GPUs, not per-GPU VRAM.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m5/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m5/",
     feedsModules: [],
     errorHints: {
       CUDAOutOfMemory:
@@ -308,8 +311,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     // Required input is M1. M6 REUSES m5/source/nuscenes_cam_front.mp4 when M5 has
     // already run, and rebuilds the clip from M1 otherwise (M6 cell 4) — so M5 is an
     // optimisation, not a prerequisite. Was listed as m3/, which no cell reads.
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m6/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m6/",
     feedsModules: [],
     errorHints: {
       CUDAOutOfMemory:
@@ -332,8 +335,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 90,
     awsAdvantage:
       "A single A10G reconstructs neural radiance fields from nuScenes CAM_FRONT images — an independent branch reading the dataset directly.",
-    inputPath: "s3://av30lab-shared-data/datasets/nuscenes-mini/ (CAM_FRONT)",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m7/",
+    inputPath: "s3://av30lab-shared-data-{account_id}-{region}/datasets/nuscenes-mini/ (CAM_FRONT)",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m7/",
     feedsModules: [],
     errorHints: {
       "No GPU detected":
@@ -396,8 +399,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 45,
     awsAdvantage:
       "LoRA fine-tunes the 8.33B Cosmos Reason VLM by training 40.4M adapter params (0.48%) while the base weights and the vision tower stay frozen — so an ml.g5.12xlarge ($7.09/hr in us-west-2, $8.72 in ap-northeast-2) trains at NATIVE nuScenes resolution. The VRAM figures were measured on 4× L4 — the same 22,888 MiB geometry, so the same tier — at 11.28 GiB worst-GPU peak with 10.76 GiB spare. A full fine-tune of the same model would need ~123 GiB of weight+gradient+optimizer state, more than this box has in total. Targets are nuScenes HUMAN annotation (scene descriptions + category labels), never M2's own captions, so the loss is not self-referential.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m8/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m8/",
     feedsModules: [],
     errorHints: {
       CUDAOutOfMemory:
@@ -461,8 +464,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 60,
     awsAdvantage:
       "ml.g5.12xlarge (4× A10G, 22.4 GB/GPU, $7.09/hr in us-west-2, $8.72 in ap-northeast-2) runs the 10B VLA policy via balanced-expert placement — the VLM shards across GPUs while the action stack is pinned to cuda:0; results feed closed-loop simulation. The passing reference run was on g5/A10G hardware (docs/en/ALPAMAYO_M9.md: minADE 0.3779 m, Status: PASS) — at 8 GPUs (g5.48xlarge), so this 4-GPU size takes the same branch but has not itself been captured. Any single GPU ≥40 GB takes the simpler single-device path instead; on this list that is ml.p4d.24xlarge (8× A100 40 GB, ~$25.25/hr). No g5/g6 size has a 40 GB card.",
-    inputPath: "s3://av30lab-shared-data/hf-cache/alpamayo-demo/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m9/",
+    inputPath: "s3://av30lab-shared-data-{account_id}-{region}/hf-cache/alpamayo-demo/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m9/",
     feedsModules: ["m10-alpasim"],
     errorHints: {
       CUDAOutOfMemory:
@@ -488,8 +491,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 10,
     awsAdvantage:
       "Closed-loop, software-in-the-loop testing scores the policy before any road test — the final validation gate.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m9/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m10/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m9/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m10/",
     feedsModules: [],
     errorHints: {
       "reference eval not found":
@@ -535,8 +538,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 15,
     awsAdvantage:
       "SageMaker Pipelines turns the manual M1→M2→M3→M5 notebook steps into one repeatable, parameterized DAG — authoring runs on CPU, steps auto start/stop.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m1/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m11/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m1/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m11/",
     feedsModules: [],
     errorHints: {
       "ModuleNotFoundError sagemaker":
@@ -567,8 +570,8 @@ export const PIPELINE_MODULES: ModuleConfig[] = [
     estimatedMinutes: 20,
     awsAdvantage:
       "HyperPod manages resilient multi-node clusters with automatic node replacement — training continues through hardware failures. This module demonstrates the distributed-training pattern it scales.",
-    inputPath: "s3://av30lab-user-workspace/users/{userId}/m3/",
-    outputPath: "s3://av30lab-user-workspace/users/{userId}/m12/",
+    inputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m3/",
+    outputPath: "s3://av30lab-user-workspace-{account_id}-{region}/users/{userId}/m12/",
     feedsModules: [],
     errorHints: {
       ResourceLimitExceeded:
